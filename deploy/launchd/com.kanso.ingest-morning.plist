@@ -6,7 +6,7 @@
   the update only if some instrument is behind ^NSEI or ^NSEI has no bar for
   the previous weekday; otherwise it exits at once.
 
-  Example only: replace /Users/you/kanso as in com.kanso.ingest.plist, then
+  Example only: replace /Users/you everywhere as in com.kanso.ingest.plist, then
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kanso.ingest-morning.plist
 -->
 <plist version="1.0">

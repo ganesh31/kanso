@@ -189,4 +189,22 @@ describe("useSystems on a read-only server", () => {
     expect(saved?.id).toBeTruthy();
     await waitFor(() => expect(result.current.systems.map((s) => s.name)).toEqual(["Breakout"]));
   });
+
+  test("browser-kept systems drop malformed entries", () => {
+    localStorage.setItem("kanso.systems.v1", JSON.stringify([null, { name: "no id" }, { ...draft, id: "a" }]));
+    const { result } = renderHook(() => useSystems(), { wrapper });
+    expect(result.current.systems).toEqual([{ ...draft, id: "a" }]);
+  });
+
+  test("another tab's change to browser-kept systems shows here", async () => {
+    localStorage.setItem("kanso.systems.v1", "[]");
+    const { result } = renderHook(() => useSystems(), { wrapper });
+    expect(result.current.systems).toEqual([]);
+    const value = JSON.stringify([{ ...draft, id: "a" }]);
+    act(() => {
+      localStorage.setItem("kanso.systems.v1", value);
+      window.dispatchEvent(new StorageEvent("storage", { key: "kanso.systems.v1", newValue: value }));
+    });
+    await waitFor(() => expect(result.current.systems.map((s) => s.id)).toEqual(["a"]));
+  });
 });

@@ -5,8 +5,9 @@
   local zone (IST), after the NSE close. Its morning retry is
   com.kanso.ingest-morning.plist.
 
-  Example only: replace /Users/you/kanso with your checkout (build the binary
-  with `go build -o bin/ingest ./cmd/ingest`), then
+  Example only: replace /Users/you/kanso with your checkout and /Users/you
+  in the log paths with your home directory (build the binary with
+  `go build -o bin/ingest ./cmd/ingest`), then
     cp deploy/launchd/com.kanso.ingest*.plist ~/Library/LaunchAgents/
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kanso.ingest.plist
 -->

@@ -231,6 +231,14 @@ describe("SystemBuilder", () => {
     expect(
       within(screen.getByRole("group", { name: "Exits" })).getByText("Stop-loss: must be more than 0 and at most 50"),
     ).toBeVisible();
+    // The rejected controls are marked invalid and point at their error.
+    expect(screen.getByLabelText("Stop-loss below entry (%)")).toHaveAccessibleDescription(
+      "Stop-loss: must be more than 0 and at most 50",
+    );
+    expect(screen.getByLabelText("Stop-loss below entry (%)")).toHaveAttribute("aria-invalid", "true");
+    expect(
+      within(screen.getByRole("group", { name: "New N-year high" })).getAllByRole("spinbutton")[0],
+    ).not.toHaveAttribute("aria-invalid");
   });
 
   test("a switched-off condition is not sent", async () => {
@@ -301,6 +309,13 @@ describe("SystemBuilder", () => {
     await count("1");
     fireEvent.change(screen.getByLabelText("Stop-loss below entry (%)"), { target: { value: "10" } });
     fireEvent.click(backtest);
+    await count("2");
+    // Saving the draft gives it an id; its two variations go with it.
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    fireEvent.click(backtest);
+    await waitFor(() => expect(calls.mock.calls.filter(([k]) => k === "POST /api/backtest")).toHaveLength(4));
     await count("2");
   });
 

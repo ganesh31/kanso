@@ -39,7 +39,8 @@ function ComparedTile({
 }: {
   label: string;
   value: string;
-  nifty: string;
+  /** Undefined when there is no benchmark data to compare with. */
+  nifty: string | undefined;
   better: boolean;
   verdict: string;
 }) {
@@ -47,10 +48,14 @@ function ComparedTile({
     <div role="group" aria-label={label} className="bg-card flex flex-col gap-1 rounded-md border px-4 py-3">
       <span className="text-muted-foreground text-sm">{label}</span>
       <span className="text-2xl font-bold tabular-nums">{value}</span>
-      <span className="text-sm tabular-nums">
-        <span className="text-muted-foreground">Nifty {nifty}, </span>
-        <span className={better ? "text-pass" : "text-fail"}>{verdict}</span>
-      </span>
+      {nifty === undefined ? (
+        <span className="text-muted-foreground text-sm">Benchmark unavailable</span>
+      ) : (
+        <span className="text-sm tabular-nums">
+          <span className="text-muted-foreground">Nifty {nifty}, </span>
+          <span className={better ? "text-pass" : "text-fail"}>{verdict}</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -67,20 +72,21 @@ function PlainTile({ label, value }: { label: string; value: string }) {
 /** Fractions from the API (0.142) as signed percents (+14.20%). */
 const fractionPct = (f: number) => formatSignedPct(f * 100);
 
-function PortfolioTiles({ stats }: { stats: PortfolioStats }) {
+/** Portfolio tiles; without benchmark data they show no Nifty comparison rather than a made-up one. */
+function PortfolioTiles({ stats, hasBenchmark }: { stats: PortfolioStats; hasBenchmark: boolean }) {
   return (
     <section aria-label="Portfolio stats" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <ComparedTile
         label="CAGR"
         value={fractionPct(stats.cagr)}
-        nifty={fractionPct(stats.bench_cagr)}
+        nifty={hasBenchmark ? fractionPct(stats.bench_cagr) : undefined}
         better={stats.cagr >= stats.bench_cagr}
         verdict={stats.cagr >= stats.bench_cagr ? "ahead" : "behind"}
       />
       <ComparedTile
         label="Max drawdown"
         value={fractionPct(stats.max_drawdown)}
-        nifty={fractionPct(stats.bench_max_drawdown)}
+        nifty={hasBenchmark ? fractionPct(stats.bench_max_drawdown) : undefined}
         better={stats.max_drawdown >= stats.bench_max_drawdown}
         verdict={stats.max_drawdown >= stats.bench_max_drawdown ? "shallower" : "deeper"}
       />
@@ -167,13 +173,14 @@ export function BacktestResults({ result, variations }: { result: BacktestResult
       <section aria-label="Results" className="flex min-w-0 flex-col gap-8">
         <div className="flex flex-col gap-3">
           <h3 className="text-lg font-bold">Portfolio</h3>
-          <PortfolioTiles stats={result.portfolio} />
+          <PortfolioTiles stats={result.portfolio} hasBenchmark={result.benchmark.length > 0} />
           <EquityChart equity={result.equity} benchmark={result.benchmark} />
         </div>
         <div className="flex flex-col gap-3">
-          <h3 className="text-lg font-bold">Every signal</h3>
+          <h3 className="text-lg font-bold">Single-stock trades</h3>
           <p className="text-muted-foreground -mt-2 text-sm">
-            Each signal traded on its own, with no slot or cash limits, to show how the pattern itself behaves.
+            Each stock traded one position at a time, with no slot or cash limits, to show how the pattern itself
+            behaves. A signal that comes while that stock&apos;s trade is still open is skipped.
           </p>
           <TradeTiles stats={result.trade_stats} />
           <TradeList trades={result.trades} />

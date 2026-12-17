@@ -6,11 +6,13 @@ export function Switch({
   onChange,
   id,
   "aria-label": ariaLabel,
+  "aria-describedby": describedBy,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   id?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
 }) {
   return (
     <button
@@ -19,6 +21,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      aria-describedby={describedBy}
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full border transition-colors",

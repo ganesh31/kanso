@@ -26,7 +26,7 @@ import {
   toSystem,
   variationsKey,
 } from "@/state/draft";
-import { recordVariation } from "@/state/variations";
+import { adoptVariations, recordVariation } from "@/state/variations";
 import { useSystems } from "@/state/systems";
 import { AnyGroup, ConditionGroup } from "./AnyGroup";
 import { BacktestResults } from "./BacktestResults";
@@ -62,6 +62,8 @@ function prepare(d: Draft, def: System): Draft {
 interface Failure {
   error: Error;
   layout: string;
+  /** What failed: a backtest's error must not replace a scan shown since. */
+  op: "backtest" | "scan" | "save";
 }
 
 /**
@@ -149,7 +151,13 @@ function Editor({
 
   const layout = layoutKey(draft);
   const current: Failure | undefined =
-    shown === "scan" && scan.isError && scanned ? { error: scan.error, layout: scanned.layout } : failure;
+    shown !== "scan"
+      ? failure
+      : scan.isError && scanned
+        ? { error: scan.error, layout: scanned.layout, op: "scan" }
+        : failure?.op === "backtest"
+          ? undefined
+          : failure;
   const fields = current && current.layout === layout && current.error instanceof ApiError ? current.error.fields : [];
   const errors = errorsByBlock(draft, fields);
 
@@ -162,7 +170,7 @@ function Editor({
       { data: system },
       {
         onSuccess: () => setVariations(recordVariation(key, system)),
-        onError: (error) => setFailure({ error, layout }),
+        onError: (error) => setFailure({ error, layout, op: "backtest" }),
       },
     );
   };
@@ -177,11 +185,15 @@ function Editor({
     setFailure(undefined);
     try {
       const stored = await saved.save(toSystem(draft));
-      if (stored.id) dispatch({ type: "setId", id: stored.id });
+      if (stored.id) {
+        // The draft's backtests so far count towards the saved system's variations.
+        adoptVariations(variationsKey(draft), stored.id);
+        dispatch({ type: "setId", id: stored.id });
+      }
       setSaveState("saved");
     } catch (error) {
       setSaveState(undefined);
-      setFailure({ error: error as Error, layout });
+      setFailure({ error: error as Error, layout, op: "save" });
     }
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -311,7 +323,8 @@ function Editor({
         <Button
           type="button"
           variant="outline"
-          disabled={!loadable}
+          // Loading mid-save would put the save's id on the loaded system.
+          disabled={!loadable || saveState === "saving"}
           onClick={() => {
             if (!loadable) return;
             dispatch({ type: "load", system: loadable });

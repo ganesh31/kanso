@@ -159,6 +159,24 @@ func TestBackfillRerunWithLaterFromKeepsOneBasis(t *testing.T) {
 	}
 }
 
+func TestBackfillRerunWithEarlierToKeepsLaterBars(t *testing.T) {
+	src := &fakeSource{bars: map[string][]market.Bar{"TCS.NS": weekdays("2023-01-02", 200, 200), "^NSEI": weekdays("2023-01-02", 200, 21000)}}
+	st := backfilled(t, src, "2023-08-31")
+
+	// Rerunning with an earlier -to must not drop the bars stored after it.
+	o := optsTo("2023-06-30", "TCS")
+	o.From = "2023-01-02"
+	if _, err := Backfill(context.Background(), st, src, o); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedBars(t, st, "TCS"); got[len(got)-1].Date != "2023-08-31" {
+		t.Fatalf("last stored bar %s, want 2023-08-31", got[len(got)-1].Date)
+	}
+	if got := src.asked[1]; got != "TCS.NS 2023-01-02..2023-08-31" {
+		t.Fatalf("asked %q, want the fetch widened to the latest stored bar", got)
+	}
+}
+
 func TestUpdateRefetchKeepsHistoryBeforeFrom(t *testing.T) {
 	src := &fakeSource{
 		bars:  map[string][]market.Bar{"TCS.NS": weekdays("2003-01-01", 300, 200), "^NSEI": weekdays("2003-01-01", 305, 21000)},

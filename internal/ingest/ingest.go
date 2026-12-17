@@ -224,9 +224,10 @@ func fetch(ctx context.Context, src data.Source, in market.Instrument, from, to 
 }
 
 // fetchFull fetches an instrument's history from the earlier of from and
-// its first stored bar to to, and atomically replaces its stored bars with
-// it, so nothing is dropped and every bar is on the source's current
-// adjustment basis. It returns the bars written and the start fetched.
+// its first stored bar to the later of to and its last stored bar, and
+// atomically replaces its stored bars with it, so nothing is dropped and
+// every bar is on the source's current adjustment basis. It returns the
+// bars written and the start fetched.
 func fetchFull(ctx context.Context, st *data.Store, src data.Source, in market.Instrument, from, to market.Date) (int, market.Date, error) {
 	earliest, err := st.EarliestBarDate(ctx, in.ID)
 	if err != nil {
@@ -234,6 +235,13 @@ func fetchFull(ctx context.Context, st *data.Store, src data.Source, in market.I
 	}
 	if earliest != "" && earliest < from {
 		from = earliest
+	}
+	latest, err := st.LatestBarDate(ctx, in.ID)
+	if err != nil {
+		return 0, "", fmt.Errorf("%w: %w", errStore, err)
+	}
+	if latest > to {
+		to = latest
 	}
 	bars, splits, err := fetch(ctx, src, in, from, to)
 	if err != nil {

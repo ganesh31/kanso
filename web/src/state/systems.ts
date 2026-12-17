@@ -28,11 +28,18 @@ export interface SavedSystems {
  */
 const LOCAL_KEY = "kanso.systems.v1";
 
+/** Enough of a System for the list, saves and removals to work on; anything else is dropped. */
+function isStoredSystem(v: unknown): v is System {
+  if (v === null || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return typeof s.id === "string" && typeof s.name === "string";
+}
+
 function parseLocal(raw: string | null): System[] | null {
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as System[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isStoredSystem) : [];
   } catch {
     return [];
   }
@@ -49,15 +56,28 @@ function readLocal(): System[] | null {
   return cached.value;
 }
 
+function notifyAll(): void {
+  for (const listener of listeners) listener();
+}
+
+/** Another tab saved, removed or cleared systems (storage events reach only other documents). */
+function onStorage(e: StorageEvent): void {
+  if (e.key === LOCAL_KEY || e.key === null) notifyAll();
+}
+
 function subscribeLocal(listener: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+  };
 }
 
 function writeLocal(systems: System[]): void {
   const sorted = [...systems].sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? "").localeCompare(b.id ?? ""));
   writeItem(LOCAL_KEY, JSON.stringify(sorted));
-  for (const listener of listeners) listener();
+  notifyAll();
 }
 
 function isForbidden(err: unknown): boolean {

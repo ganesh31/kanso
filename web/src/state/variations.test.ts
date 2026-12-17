@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { System } from "@/api/client";
-import { countVariations, recordVariation } from "./variations";
+import { adoptVariations, countVariations, recordVariation } from "./variations";
 
 const system: System = {
   name: "3-year breakout",
@@ -61,5 +61,13 @@ describe("variations", () => {
     } finally {
       setItem.mockRestore();
     }
+  });
+
+  test("saving a draft carries its variations over to the saved id", () => {
+    recordVariation("draft-1", system);
+    recordVariation("draft-1", { ...system, exits: { stop_pct: 10, trend_sma_weeks: 30 } });
+    adoptVariations("draft-1", "saved-1");
+    expect(countVariations("saved-1")).toBe(2);
+    expect(recordVariation("saved-1", system)).toBe(2);
   });
 });

@@ -38,8 +38,9 @@ var benchSystems = []string{"daily_defaults", "weekly_defaults", "no_filters", "
 
 // allowedDiffs are differences between Kanso and the oracle that the spec
 // explains, keyed "system/symbol/signal_date". Each entry's comment cites
-// the § that makes Kanso's behaviour the intended one. Every other
-// difference fails the test.
+// the § that makes Kanso's behaviour the intended one. An entry excuses
+// only exit differences (date, reason, price); a missing trade or a
+// different entry still fails, as does every other difference.
 //
 // vectorbt's from_signals places one order per bar and checks a stop before
 // any signal, and only from the bar after the entry. §5.4 differs in two
@@ -249,8 +250,8 @@ func diffTrades(key string, kanso, oracle []benchTrade) []string {
 		if !k.Gapped && !relEq(k.ExitPrice, o.ExitPrice) {
 			d = append(d, fmt.Sprintf("exit price %.10g vs %.10g", k.ExitPrice, o.ExitPrice))
 		}
-		if len(d) > 0 {
-			out = append(out, fmt.Sprintf("%s/%s\t%s", key, k.SignalDate, strings.Join(d, "; ")))
+		for _, part := range d {
+			out = append(out, fmt.Sprintf("%s/%s\t%s", key, k.SignalDate, part))
 		}
 	}
 	for _, o := range oracle {
@@ -304,8 +305,8 @@ func TestBenchmarkAgainstVectorbt(t *testing.T) {
 		}
 		for _, sym := range symbolsOf(trades, oracleTrades) {
 			for _, d := range diffTrades(name+"/"+sym, trades[sym], oracleTrades[sym]) {
-				id, _, _ := strings.Cut(d, "\t")
-				if reason, ok := allowedDiffs[id]; ok {
+				id, what, _ := strings.Cut(d, "\t")
+				if reason, ok := allowedDiffs[id]; ok && strings.HasPrefix(what, "exit ") {
 					allowed = append(allowed, d+"\t(allowed: "+reason+")")
 					used[id] = true
 					continue

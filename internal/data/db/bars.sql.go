@@ -71,6 +71,15 @@ func (q *Queries) DeleteBars(ctx context.Context, instrumentID int64) error {
 	return err
 }
 
+const deleteSplits = `-- name: DeleteSplits :exec
+DELETE FROM splits WHERE instrument_id = ?
+`
+
+func (q *Queries) DeleteSplits(ctx context.Context, instrumentID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSplits, instrumentID)
+	return err
+}
+
 const earliestBarDate = `-- name: EarliestBarDate :one
 SELECT CAST(COALESCE(MIN(date), '') AS TEXT) AS earliest
 FROM bars_daily

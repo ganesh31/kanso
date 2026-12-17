@@ -35,6 +35,9 @@ VALUES (?, ?, ?, ?)
 ON CONFLICT (instrument_id, date) DO UPDATE
 SET numerator = excluded.numerator, denominator = excluded.denominator;
 
+-- name: DeleteSplits :exec
+DELETE FROM splits WHERE instrument_id = ?;
+
 -- name: Splits :many
 SELECT date, numerator, denominator
 FROM splits

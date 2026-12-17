@@ -49,6 +49,24 @@ export function countVariations(draftId: string): number {
 }
 
 /**
+ * Adds the parameter sets backtested under `fromId` (an unsaved draft) to `toId` (the id it was
+ * just saved as), so saving a draft doesn't reset its variations count.
+ */
+export function adoptVariations(fromId: string, toId: string): void {
+  if (fromId === toId) return;
+  const store = readStore();
+  const from = keysFor(store, fromId);
+  if (from.size === 0) return;
+  const list = [...new Set([...keysFor(store, toId), ...from])];
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...store, [toId]: list }));
+    unsaved.delete(toId);
+  } catch {
+    unsaved.set(toId, list);
+  }
+}
+
+/**
  * Records a backtest of `system` in the draft (a saved system's id or a generated draft id)
  * and returns the draft's distinct parameter sets so far. Re-running identical parameters,
  * renaming the system or changing its stock list doesn't add one.

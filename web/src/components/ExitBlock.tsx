@@ -43,6 +43,7 @@ function FieldsBlock<T extends object>({
   errors?: string[];
   onChange: (next: T) => void;
 }) {
+  const errorId = errors && errors.length > 0 ? `${label.toLowerCase()}-errors` : undefined;
   const params = withDefaults(specs, value as ParamValues | undefined);
   return (
     <div role="group" aria-label={label} className="flex flex-col gap-2 border-t py-4 first:border-t-0">
@@ -52,11 +53,12 @@ function FieldsBlock<T extends object>({
       </div>
       <ParamEditor
         idPrefix={label.toLowerCase()}
+        errorId={errorId}
         specs={specs}
         params={params}
         onChange={(next) => onChange(next as unknown as T)}
       />
-      <BlockErrors errors={errors} />
+      <BlockErrors errors={errors} id={errorId} />
     </div>
   );
 }
@@ -87,7 +89,7 @@ export function ExitBlock({
       </h2>
       <FieldsBlock
         label="Exits"
-        hint="Sell at the stop, or when a week closes below its average. Fills are at the next day's open."
+        hint="Sell at the stop, or when a week closes below its average. A stop fills at the stop price, or at the open if the day opens below it. A trend exit fills at the next day's open."
         specs={exitSpecs}
         value={exits}
         errors={errors.get("exits")}

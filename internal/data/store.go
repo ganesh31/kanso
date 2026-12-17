@@ -192,13 +192,17 @@ func (s *Store) ReplaceBars(ctx context.Context, id int64, bars []market.Bar) er
 	return nil
 }
 
-// ReplaceDaily replaces all of an instrument's bars with a full-history
-// fetch and stores its split events, in one transaction: on any error the
+// ReplaceDaily replaces all of an instrument's bars and split events with a
+// full-history fetch, in one transaction: on any error the
 // old bars and splits are left untouched. It keeps every stored bar on one
 // adjustment basis after the source rescales history (spec §6.1).
 func (s *Store) ReplaceDaily(ctx context.Context, id int64, bars []market.Bar, splits []Split) error {
 	err := s.inTx(ctx, func(q *db.Queries) error {
 		if err := replaceBars(ctx, q, id, bars); err != nil {
+			return err
+		}
+		// A corrected split date would otherwise leave the old event behind.
+		if err := q.DeleteSplits(ctx, id); err != nil {
 			return err
 		}
 		return upsertSplits(ctx, q, id, splits)

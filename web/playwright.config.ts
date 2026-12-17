@@ -5,7 +5,8 @@ import { join } from "node:path";
 // The interviewer flow (spec §10) runs against the built server (`make build`) in demo mode, on a
 // database built from the committed Parquet fixture: no network, no Yahoo, no ingested kanso.db.
 const port = process.env.KANSO_E2E_PORT ?? "8099";
-const db = join(tmpdir(), "kanso-e2e.db");
+// One database per port, so two runs on different ports can't delete each other's.
+const db = join(tmpdir(), `kanso-e2e-${port}.db`);
 
 export default defineConfig({
   testDir: "./e2e",

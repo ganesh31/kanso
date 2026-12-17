@@ -9,10 +9,10 @@ import type { DraftCondition } from "@/state/draft";
 import { ParamEditor, withDefaults } from "./ParamEditor";
 
 /** The API's messages for one block, shown beside it. */
-export function BlockErrors({ errors }: { errors?: string[] }) {
+export function BlockErrors({ errors, id }: { errors?: string[]; id?: string }) {
   if (!errors || errors.length === 0) return null;
   return (
-    <ul className="text-destructive flex flex-col gap-0.5 text-sm">
+    <ul id={id} className="text-destructive flex flex-col gap-0.5 text-sm">
       {errors.map((e) => (
         <li key={e}>{e}</li>
       ))}
@@ -46,6 +46,7 @@ export function ConditionBlock({
   onMove: () => void;
   onRemove: () => void;
 }) {
+  const errorId = errors && errors.length > 0 ? `${idPrefix}-errors` : undefined;
   const label = meta?.label ?? humanize(condition.type);
   const specs = meta?.params ?? [];
   const params = withDefaults(specs, condition.params as ParamValues);
@@ -78,6 +79,7 @@ export function ConditionBlock({
       {on ? (
         <ParamEditor
           idPrefix={idPrefix}
+          errorId={errorId}
           specs={specs}
           params={params}
           onChange={(next) => {
@@ -86,7 +88,7 @@ export function ConditionBlock({
           }}
         />
       ) : null}
-      <BlockErrors errors={errors} />
+      <BlockErrors errors={errors} id={errorId} />
     </div>
   );
 }

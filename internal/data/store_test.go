@@ -436,4 +436,12 @@ func TestReplaceDailyIsAtomic(t *testing.T) {
 	if sp, _ := s.Splits(ctx, id); !cmp.Equal(good, sp) {
 		t.Fatalf("Splits = %+v", sp)
 	}
+	// The source corrects the split's date: the old event must go.
+	moved := []Split{{Date: "2024-01-03", Numerator: 2, Denominator: 1}}
+	if err := s.ReplaceDaily(ctx, id, bars(3, 100), moved); err != nil {
+		t.Fatal(err)
+	}
+	if sp, _ := s.Splits(ctx, id); !cmp.Equal(moved, sp) {
+		t.Fatalf("Splits after a corrected date = %+v, want only %+v", sp, moved)
+	}
 }

@@ -15,11 +15,13 @@ A dev-only cross-check of Kanso's backtester (spec §8). `benchmark.py` re-imple
 make benchmark KANSO_DB=kanso.db
 ```
 
-The database needs every symbol in the Makefile's `BENCH_SYMBOLS`. DIVISLAB and HEROMOTOCO are no longer in the Nifty 50, so ingest them into a copy of the database first:
+The database needs every symbol in the Makefile's `BENCH_SYMBOLS`. DIVISLAB and HEROMOTOCO are no longer in the Nifty 50, so ingest them into a copy of the database and run the benchmark against that copy:
 
 ```sh
+sqlite3 kanso.db "VACUUM INTO 'copy.db'"
 printf 'Symbol\nDIVISLAB\nHEROMOTOCO\n' > extra.csv
 go run ./cmd/ingest -db copy.db -universe BENCH_EXTRA -constituents extra.csv -to 2026-11-20
+make benchmark KANSO_DB=copy.db
 ```
 
 Python and its packages are pinned in `pyproject.toml` and `uv.lock`; `uv` installs them into `tools/vbt-benchmark/.venv` (gitignored).

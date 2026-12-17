@@ -23,13 +23,17 @@ export function ParamEditor({
   params,
   onChange,
   idPrefix = "param",
+  errorId,
 }: {
   specs: ParamSpec[];
   params: ParamValues;
   onChange: (next: ParamValues) => void;
   /** Keeps input ids unique when a page shows several editors. */
   idPrefix?: string;
+  /** The id of the server's errors for these params, if any: the controls are marked invalid and point at them. */
+  errorId?: string;
 }) {
+  const invalid = errorId ? { "aria-invalid": true, "aria-describedby": errorId } : {};
   const set = (name: string, v: ParamValue) => onChange({ ...params, [name]: v });
   if (specs.length === 0) return null;
   return (
@@ -41,7 +45,13 @@ export function ParamEditor({
           const on = value === true;
           return (
             <div key={s.name} className="flex items-center gap-2 text-sm">
-              <Switch id={id} checked={on} aria-label={s.label} onChange={(next) => set(s.name, next)} />
+              <Switch
+                id={id}
+                checked={on}
+                aria-label={s.label}
+                aria-describedby={errorId}
+                onChange={(next) => set(s.name, next)}
+              />
               <label htmlFor={id}>{s.label}</label>
             </div>
           );
@@ -57,6 +67,7 @@ export function ParamEditor({
             {s.kind === "number" ? (
               <NumberInput
                 id={id}
+                invalid={invalid}
                 spec={s}
                 value={typeof value === "number" ? value : undefined}
                 onChange={(n) => set(s.name, n)}
@@ -64,6 +75,7 @@ export function ParamEditor({
             ) : (
               <Input
                 id={id}
+                {...invalid}
                 value={typeof value === "string" ? value : ""}
                 onChange={(e) => set(s.name, e.target.value)}
                 className="w-28"
@@ -83,11 +95,13 @@ export function ParamEditor({
  */
 function NumberInput({
   id,
+  invalid,
   spec,
   value,
   onChange,
 }: {
   id: string;
+  invalid: { "aria-invalid"?: boolean; "aria-describedby"?: string };
   spec: ParamSpec;
   value: number | undefined;
   onChange: (n: number) => void;
@@ -103,6 +117,7 @@ function NumberInput({
   return (
     <Input
       id={id}
+      {...invalid}
       type="number"
       required
       min={spec.min}

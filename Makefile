@@ -32,7 +32,8 @@ build: web embed-web
 	go build -trimpath -o bin/ ./cmd/...
 
 # Copy the built web app into the Go embed directory, keeping its placeholder.
-embed-web:
+# It depends on web so that make -j can't copy a missing or stale web/dist.
+embed-web: web
 	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -R web/dist/. internal/webui/dist/
 

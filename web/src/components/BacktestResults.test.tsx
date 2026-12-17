@@ -180,6 +180,15 @@ describe("BacktestResults", () => {
     expect(screen.getByTestId("equity-chart")).toHaveTextContent("2 vs 2");
   });
 
+  test("without benchmark data the tiles say so instead of comparing with Nifty", async () => {
+    renderPanel({ ...result, benchmark: [] });
+    const tiles = await screen.findByRole("region", { name: "Portfolio stats" });
+    const cagr = within(tiles).getByRole("group", { name: "CAGR" });
+    expect(cagr).toHaveTextContent("Benchmark unavailable");
+    expect(cagr).not.toHaveTextContent("Nifty");
+    expect(within(tiles).getByRole("group", { name: "Max drawdown" })).toHaveTextContent("Benchmark unavailable");
+  });
+
   test("lists the ranking rule and skipped signals", async () => {
     renderPanel();
     expect(await screen.findByText(/crowded days ranked by 6-month RS, then symbol/)).toBeInTheDocument();

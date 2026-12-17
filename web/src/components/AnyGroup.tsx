@@ -39,13 +39,15 @@ export function ConditionGroup({
   const type = picked ?? patterns[0]?.type ?? "";
   const meta = patterns.find((p) => p.type === type);
   const headingId = `group-${group}`;
+  const groupErrors = errors.get(`group:${group}`);
+  const errorId = groupErrors && groupErrors.length > 0 ? `${headingId}-errors` : undefined;
   return (
-    <section role="group" aria-labelledby={headingId} className="flex flex-col gap-1">
+    <section role="group" aria-labelledby={headingId} aria-describedby={errorId} className="flex flex-col gap-1">
       <h2 id={headingId} className="text-lg font-bold">
         {title}
       </h2>
       <p className="text-muted-foreground text-sm">{hint}</p>
-      <BlockErrors errors={errors.get(`group:${group}`)} />
+      <BlockErrors errors={groupErrors} id={errorId} />
       <div className="flex flex-col">
         {conditions.map((c, index) => (
           <ConditionBlock

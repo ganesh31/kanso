@@ -119,7 +119,7 @@ The public demo is the same binary started with `-demo`:
 - The database opens read-only. `POST`, `PUT` and `DELETE /api/systems` return 403, so the server stores nothing.
 - The web app notices the first 403 and from then on keeps the visitor's saved systems in the browser's localStorage (or in memory, if storage is blocked). The variation count is already kept there.
 - Backtest, scan, Quick Scan, Stock Report and bars share a per-IP limit of 60 requests a minute (`-rate-limit`). The client IP is the connection's address unless `-trusted-proxies N` says N proxies in front of the server append to `X-Forwarded-For`; then it is the Nth entry from the right, since everything left of that was written by the client. Over the limit, the answer is a 429 problem with `Retry-After`.
-- `/api/bars` serves at most 5,000 bars per request, so the data can't be bulk-downloaded.
+- `/api/bars` serves at most 5,000 bars per request. Together with the rate limit, this slows bulk downloading; it doesn't prevent it.
 - Every request is logged as one JSON line (method, path, status, IP, duration).
 
 To build and run the demo container locally:
