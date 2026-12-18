@@ -180,7 +180,7 @@ export function BacktestResults({ result, variations }: { result: BacktestResult
           <h3 className="text-lg font-bold">Single-stock trades</h3>
           <p className="text-muted-foreground -mt-2 text-sm">
             Each stock traded one position at a time, with no slot or cash limits, to show how the pattern itself
-            behaves. A signal that comes while that stock&apos;s trade is still open is skipped.
+            behaves. An entry that would overlap that stock&apos;s open trade is skipped.
           </p>
           <TradeTiles stats={result.trade_stats} />
           <TradeList trades={result.trades} />

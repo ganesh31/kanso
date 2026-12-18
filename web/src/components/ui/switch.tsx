@@ -7,12 +7,14 @@ export function Switch({
   id,
   "aria-label": ariaLabel,
   "aria-describedby": describedBy,
+  "aria-invalid": invalid,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   id?: string;
   "aria-label"?: string;
   "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }) {
   return (
     <button
@@ -22,6 +24,7 @@ export function Switch({
       aria-checked={checked}
       aria-label={ariaLabel}
       aria-describedby={describedBy}
+      aria-invalid={invalid}
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full border transition-colors",

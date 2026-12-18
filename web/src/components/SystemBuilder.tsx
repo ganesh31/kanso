@@ -146,7 +146,9 @@ function Editor({
   const [shown, setShown] = useState<"backtest" | "scan">();
   const [failure, setFailure] = useState<Failure>();
   const [variations, setVariations] = useState(0);
-  const [saveState, setSaveState] = useState<"saving" | "saved">();
+  // Separate: editing the name hides "Saved." but must not end a pending save.
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [pickedSaved, setPickedSaved] = useState("");
 
   const layout = layoutKey(draft);
@@ -181,7 +183,8 @@ function Editor({
   };
   const save = async () => {
     if (!formRef.current?.reportValidity()) return;
-    setSaveState("saving");
+    setSaving(true);
+    setJustSaved(false);
     setFailure(undefined);
     try {
       const stored = await saved.save(toSystem(draft));
@@ -190,10 +193,11 @@ function Editor({
         adoptVariations(variationsKey(draft), stored.id);
         dispatch({ type: "setId", id: stored.id });
       }
-      setSaveState("saved");
+      setJustSaved(true);
     } catch (error) {
-      setSaveState(undefined);
       setFailure({ error: error as Error, layout, op: "save" });
+    } finally {
+      setSaving(false);
     }
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -219,7 +223,7 @@ function Editor({
                 aria-label="System name"
                 value={draft.name}
                 onChange={(e) => {
-                  setSaveState(undefined);
+                  setJustSaved(false);
                   dispatch({ type: "setName", name: e.target.value });
                 }}
                 className="w-64"
@@ -298,12 +302,12 @@ function Editor({
         <Button
           type="button"
           variant="outline"
-          disabled={draft.name.trim() === "" || saveState === "saving"}
+          disabled={draft.name.trim() === "" || saving}
           onClick={() => void save()}
         >
           Save
         </Button>
-        {saveState === "saved" ? <span className="text-muted-foreground pb-2 text-sm">Saved.</span> : null}
+        {justSaved ? <span className="text-muted-foreground pb-2 text-sm">Saved.</span> : null}
         <label className="flex flex-col gap-1 text-sm">
           <span>Saved systems</span>
           <select
@@ -324,11 +328,11 @@ function Editor({
           type="button"
           variant="outline"
           // Loading mid-save would put the save's id on the loaded system.
-          disabled={!loadable || saveState === "saving"}
+          disabled={!loadable || saving}
           onClick={() => {
             if (!loadable) return;
             dispatch({ type: "load", system: loadable });
-            setSaveState(undefined);
+            setJustSaved(false);
             setFailure(undefined);
           }}
         >

@@ -79,6 +79,8 @@ const defaultSystem: System = {
 /** Each API call's body, by "METHOD path". */
 const calls = vi.fn<(key: string, body: unknown) => Response | undefined>();
 let saved: System[] = [];
+/** When set, POST /api/systems waits for it: a save stays pending. */
+let holdSave: Promise<void> | undefined;
 
 function Harness({ initial, onDraft }: { initial?: string; onDraft?: (d: string) => void }) {
   const [draft, setDraft] = useState(initial);
@@ -110,6 +112,7 @@ describe("SystemBuilder", () => {
     localStorage.clear();
     calls.mockReset();
     saved = [];
+    holdSave = undefined;
     configureApi({
       baseUrl: "http://test",
       fetch: async (input) => {
@@ -131,6 +134,7 @@ describe("SystemBuilder", () => {
         }
         if (key === "GET /api/systems") return json(200, { systems: saved });
         if (key === "POST /api/systems") {
+          await holdSave;
           const sys = { ...(body as System), id: "new-id" };
           saved = [...saved, sys];
           return json(201, sys);
@@ -340,5 +344,23 @@ describe("SystemBuilder", () => {
     expect(await screen.findByRole("group", { name: "Relative strength" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Volume surge" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("System name")).toHaveValue("RS only");
+  });
+
+  test("Load stays disabled while a save is pending, even after editing the name", async () => {
+    saved = [{ ...defaultSystem, id: "rs", name: "RS only", entry: { all: [{ type: "relative_strength" }] } }];
+    let release = () => {};
+    holdSave = new Promise((r) => (release = r));
+    renderBuilder();
+    await screen.findByRole("option", { name: "RS only" });
+    fireEvent.change(screen.getByLabelText("Saved systems"), { target: { value: "rs" } });
+    expect(screen.getByRole("button", { name: "Load" })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load" })).toBeDisabled());
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "Mine 2" } });
+    expect(screen.getByRole("button", { name: "Load" })).toBeDisabled();
+    release();
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load" })).toBeEnabled();
   });
 });

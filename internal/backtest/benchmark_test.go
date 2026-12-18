@@ -39,33 +39,44 @@ var benchSystems = []string{"daily_defaults", "weekly_defaults", "no_filters", "
 // allowedDiffs are differences between Kanso and the oracle that the spec
 // explains, keyed "system/symbol/signal_date". Each entry's comment cites
 // the § that makes Kanso's behaviour the intended one. An entry excuses
-// only exit differences (date, reason, price); a missing trade or a
-// different entry still fails, as does every other difference.
+// only the exit fields it lists ("exit date", "exit reason", "exit
+// price"); a missing trade, a different entry or any other field still
+// fails.
 //
 // vectorbt's from_signals places one order per bar and checks a stop before
 // any signal, and only from the bar after the entry. §5.4 differs in two
 // ways, and Kanso follows §5.4:
-var allowedDiffs = map[string]string{
+type allowedDiff struct {
+	fields []string
+	why    string
+}
+
+var (
+	trendBeforeStop = allowedDiff{[]string{"exit reason", "exit price"}, "§5.4 trend exit at the open comes before the intraday stop"}
+	stopOnEntryDay  = allowedDiff{[]string{"exit date", "exit price"}, "§5.4 the stop is checked on the entry day too"}
+)
+
+var allowedDiffs = map[string]allowedDiff{
 	// Trend exit and stop on the same day. §5.4: "whichever triggers first
 	// wins". The trend exit fills at the open, which comes before any
 	// intraday low, so it wins; vectorbt takes the stop.
 	//   HINDUNILVR 2021-10-25: open 2454.10, stop 2417.42, low 2410.00.
 	//   BHARTIARTL 2018-01-29: open 400.16, stop 394.24, low 392.09.
-	"daily_defaults/HINDUNILVR/2021-08-20":  "§5.4 trend exit at the open comes before the intraday stop",
-	"no_filters/HINDUNILVR/2021-08-20":      "§5.4 trend exit at the open comes before the intraday stop",
-	"weekly_defaults/BHARTIARTL/2017-10-19": "§5.4 trend exit at the open comes before the intraday stop",
+	"daily_defaults/HINDUNILVR/2021-08-20":  trendBeforeStop,
+	"no_filters/HINDUNILVR/2021-08-20":      trendBeforeStop,
+	"weekly_defaults/BHARTIARTL/2017-10-19": trendBeforeStop,
 	// ICICIBANK 2023-01-30 opened at 800.00, below the 811.74 stop, on a
 	// trend-exit day. Both fill at the same open (799.20 after slippage);
 	// only the reason differs. Kanso checks the trend exit first (§5.4,
 	// TradePath), so the reason is "trend".
-	"no_filters/ICICIBANK/2022-08-12": "§5.4 trend exit and gapped stop at the same open; Kanso reports trend",
+	"no_filters/ICICIBANK/2022-08-12": {[]string{"exit reason"}, "§5.4 trend exit and gapped stop at the same open; Kanso reports trend"},
 	// Stop hit on the entry day. §5.4 checks the stop "on every daily bar
 	// after entry", and the entry fills at the open, before the day's low.
 	// LT entered 2024-06-04 (election results day) at 3855.85, stop
 	// 3547.38, and fell to a 3320.00 low that day; vectorbt only checks
 	// from the next bar, so it stops out at 2024-06-05's open instead.
-	"daily_defaults/LT/2024-06-03": "§5.4 the stop is checked on the entry day too",
-	"no_filters/LT/2024-06-03":     "§5.4 the stop is checked on the entry day too",
+	"daily_defaults/LT/2024-06-03": stopOnEntryDay,
+	"no_filters/LT/2024-06-03":     stopOnEntryDay,
 }
 
 // benchTrade is one trade, as the golden CSV lists it.
@@ -239,8 +250,11 @@ func diffTrades(key string, kanso, oracle []benchTrade) []string {
 		if k.EntryDate != o.EntryDate {
 			d = append(d, fmt.Sprintf("entry date %s vs %s", k.EntryDate, o.EntryDate))
 		}
-		if k.ExitDate != o.ExitDate || k.ExitReason != o.ExitReason {
-			d = append(d, fmt.Sprintf("exit %s %s vs %s %s", k.ExitDate, k.ExitReason, o.ExitDate, o.ExitReason))
+		if k.ExitDate != o.ExitDate {
+			d = append(d, fmt.Sprintf("exit date %s vs %s", k.ExitDate, o.ExitDate))
+		}
+		if k.ExitReason != o.ExitReason {
+			d = append(d, fmt.Sprintf("exit reason %s vs %s", k.ExitReason, o.ExitReason))
 		}
 		if !relEq(k.EntryPrice, o.EntryPrice) {
 			d = append(d, fmt.Sprintf("entry price %.10g vs %.10g", k.EntryPrice, o.EntryPrice))
@@ -306,8 +320,8 @@ func TestBenchmarkAgainstVectorbt(t *testing.T) {
 		for _, sym := range symbolsOf(trades, oracleTrades) {
 			for _, d := range diffTrades(name+"/"+sym, trades[sym], oracleTrades[sym]) {
 				id, what, _ := strings.Cut(d, "\t")
-				if reason, ok := allowedDiffs[id]; ok && strings.HasPrefix(what, "exit ") {
-					allowed = append(allowed, d+"\t(allowed: "+reason+")")
+				if a, ok := allowedDiffs[id]; ok && slices.ContainsFunc(a.fields, func(f string) bool { return strings.HasPrefix(what, f+" ") }) {
+					allowed = append(allowed, d+"\t(allowed: "+a.why+")")
 					used[id] = true
 					continue
 				}

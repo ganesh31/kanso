@@ -45,13 +45,7 @@ export function ParamEditor({
           const on = value === true;
           return (
             <div key={s.name} className="flex items-center gap-2 text-sm">
-              <Switch
-                id={id}
-                checked={on}
-                aria-label={s.label}
-                aria-describedby={errorId}
-                onChange={(next) => set(s.name, next)}
-              />
+              <Switch id={id} checked={on} aria-label={s.label} {...invalid} onChange={(next) => set(s.name, next)} />
               <label htmlFor={id}>{s.label}</label>
             </div>
           );
