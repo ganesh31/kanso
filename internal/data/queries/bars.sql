@@ -24,11 +24,19 @@ SELECT CAST(COALESCE(MAX(date), '') AS TEXT) AS latest
 FROM bars_daily
 WHERE instrument_id = ?;
 
+-- name: EarliestBarDate :one
+SELECT CAST(COALESCE(MIN(date), '') AS TEXT) AS earliest
+FROM bars_daily
+WHERE instrument_id = ?;
+
 -- name: UpsertSplit :exec
 INSERT INTO splits (instrument_id, date, numerator, denominator)
 VALUES (?, ?, ?, ?)
 ON CONFLICT (instrument_id, date) DO UPDATE
 SET numerator = excluded.numerator, denominator = excluded.denominator;
+
+-- name: DeleteSplits :exec
+DELETE FROM splits WHERE instrument_id = ?;
 
 -- name: Splits :many
 SELECT date, numerator, denominator

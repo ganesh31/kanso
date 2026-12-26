@@ -76,9 +76,9 @@ func TestSystemJSONRoundTripMatchesSpecExample(t *testing.T) {
 				cond("relative_strength", patterns.Params{"rs_months": 6.0, "benchmark": "^NSEI"}),
 			},
 		},
-		Exits:     Exits{StopPct: 8, TrendSMAWeeks: 30},
-		Costs:     Costs{PerSidePct: 0.20, SlippagePct: 0.10},
-		Portfolio: Portfolio{Capital: 1000000, MaxPositions: 10},
+		Exits:     &Exits{StopPct: 8, TrendSMAWeeks: 30},
+		Costs:     &Costs{PerSidePct: 0.20, SlippagePct: 0.10},
+		Portfolio: &Portfolio{Capital: 1000000, MaxPositions: 10},
 	}
 	if diff := cmp.Diff(want, s); diff != "" {
 		t.Fatalf("unmarshal (-want +got):\n%s", diff)
@@ -104,9 +104,9 @@ func TestApplyDefaultsMatchesSpec(t *testing.T) {
 	ApplyDefaults(&s)
 	want := System{
 		Timeframe: market.Daily,
-		Exits:     Exits{StopPct: 8, TrendSMAWeeks: 30},
-		Costs:     Costs{PerSidePct: 0.20, SlippagePct: 0.10},
-		Portfolio: Portfolio{Capital: 1000000, MaxPositions: 10},
+		Exits:     &Exits{StopPct: 8, TrendSMAWeeks: 30},
+		Costs:     &Costs{PerSidePct: 0.20, SlippagePct: 0.10},
+		Portfolio: &Portfolio{Capital: 1000000, MaxPositions: 10},
 	}
 	if diff := cmp.Diff(want, s); diff != "" {
 		t.Fatalf("(-want +got):\n%s", diff)
@@ -114,10 +114,34 @@ func TestApplyDefaultsMatchesSpec(t *testing.T) {
 }
 
 func TestApplyDefaultsKeepsSetValues(t *testing.T) {
-	s := System{Timeframe: market.Weekly, Exits: Exits{StopPct: 10}, Portfolio: Portfolio{Capital: 5}}
+	s := System{Timeframe: market.Weekly, Exits: &Exits{StopPct: 10}, Portfolio: &Portfolio{Capital: 5, MaxPositions: 2}}
 	ApplyDefaults(&s)
-	if s.Timeframe != market.Weekly || s.Exits != (Exits{StopPct: 10}) || s.Portfolio != (Portfolio{Capital: 5, MaxPositions: 10}) {
+	if s.Timeframe != market.Weekly || *s.Exits != (Exits{StopPct: 10}) || *s.Portfolio != (Portfolio{Capital: 5, MaxPositions: 2}) {
 		t.Fatalf("got %+v", s)
+	}
+}
+
+// Zeros that were sent are kept (or rejected by Validate); only a block
+// that was left out is filled.
+func TestApplyDefaultsKeepsZerosSent(t *testing.T) {
+	const body = `{"name": "t", "universe": "ALL", "entry": {"all": [{"type": "n_year_high"}]},
+		"exits": {"stop_pct": 0, "trend_sma_weeks": 0},
+		"costs": {"per_side_pct": 0, "slippage_pct": 0},
+		"portfolio": {"capital": 0, "max_positions": 0}}`
+	var s System
+	if err := json.Unmarshal([]byte(body), &s); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDefaults(&s)
+	ApplyDefaults(&s) // a saved system is defaulted again when it runs
+	if s.Costs.PerSidePct != 0 || s.Costs.SlippagePct != 0 {
+		t.Errorf("costs = %+v, want the zeros sent", s.Costs)
+	}
+	errs := fieldErrors(t, s)
+	for _, path := range []string{"exits.stop_pct", "portfolio.capital", "portfolio.max_positions"} {
+		if !hasPath(errs, path, "") {
+			t.Errorf("a zero %s was not rejected: %+v", path, errs)
+		}
 	}
 }
 
@@ -227,7 +251,7 @@ func TestValidateRejectsBadExitsAndPortfolio(t *testing.T) {
 	ok := []func(*System){
 		func(s *System) { s.Exits.TrendSMAWeeks = 0 },
 		func(s *System) { s.Exits.StopPct = 50 },
-		func(s *System) { s.Costs = Costs{} },
+		func(s *System) { s.Costs = &Costs{} },
 	}
 	for i, edit := range ok {
 		s := valid(cond("volume_surge", nil))

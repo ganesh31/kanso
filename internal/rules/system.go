@@ -55,13 +55,15 @@ type Portfolio struct {
 }
 
 // System is a complete trading system, the canonical JSON of design §7.3.
+// Exits, Costs and Portfolio are nil when left out, which is not the same
+// as zero; ApplyDefaults fills them.
 type System struct {
 	ID        string           `json:"id,omitempty"`
 	Name      string           `json:"name"`
 	Universe  string           `json:"universe"`
 	Timeframe market.Timeframe `json:"timeframe,omitempty" enum:"daily,weekly"`
 	Entry     Entry            `json:"entry"`
-	Exits     Exits            `json:"exits,omitempty"`
-	Costs     Costs            `json:"costs,omitempty"`
-	Portfolio Portfolio        `json:"portfolio,omitempty"`
+	Exits     *Exits           `json:"exits,omitempty"`
+	Costs     *Costs           `json:"costs,omitempty"`
+	Portfolio *Portfolio       `json:"portfolio,omitempty"`
 }

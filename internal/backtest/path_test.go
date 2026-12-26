@@ -34,8 +34,8 @@ func setBar(bars []market.Bar, i int, open, low, close float64) {
 func sys(trendWeeks int) *rules.System {
 	return &rules.System{
 		Timeframe: market.Daily,
-		Exits:     rules.Exits{StopPct: 8, TrendSMAWeeks: trendWeeks},
-		Costs:     rules.Costs{PerSidePct: 0.20, SlippagePct: 0.10},
+		Exits:     &rules.Exits{StopPct: 8, TrendSMAWeeks: trendWeeks},
+		Costs:     &rules.Costs{PerSidePct: 0.20, SlippagePct: 0.10},
 	}
 }
 

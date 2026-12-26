@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { ParamSpec } from "@/api/client";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import type { ParamValue, ParamValues } from "@/lib/scannerSearch";
-import { cn } from "@/lib/utils";
 
 /** The pattern's defaults overlaid with the given values: every param has a value. */
 export function withDefaults(specs: ParamSpec[], values: ParamValues = {}): ParamValues {
@@ -22,38 +22,30 @@ export function ParamEditor({
   specs,
   params,
   onChange,
+  idPrefix = "param",
+  errorId,
 }: {
   specs: ParamSpec[];
   params: ParamValues;
   onChange: (next: ParamValues) => void;
+  /** Keeps input ids unique when a page shows several editors. */
+  idPrefix?: string;
+  /** The id of the server's errors for these params, if any: the controls are marked invalid and point at them. */
+  errorId?: string;
 }) {
+  const invalid = errorId ? { "aria-invalid": true, "aria-describedby": errorId } : {};
   const set = (name: string, v: ParamValue) => onChange({ ...params, [name]: v });
   if (specs.length === 0) return null;
   return (
     <div className="flex flex-wrap items-end gap-4">
       {specs.map((s) => {
-        const id = `param-${s.name}`;
+        const id = `${idPrefix}-${s.name}`;
         const value = params[s.name];
         if (s.kind === "bool") {
           const on = value === true;
           return (
             <div key={s.name} className="flex items-center gap-2 text-sm">
-              <button
-                id={id}
-                type="button"
-                role="switch"
-                aria-checked={on}
-                aria-label={s.label}
-                onClick={() => set(s.name, !on)}
-                className={cn("relative h-5 w-9 rounded-full border transition-colors", on ? "bg-primary" : "bg-muted")}
-              >
-                <span
-                  className={cn(
-                    "absolute top-0.5 left-0 size-3.5 rounded-full transition-transform",
-                    on ? "bg-primary-foreground translate-x-4" : "bg-muted-foreground translate-x-0.5",
-                  )}
-                />
-              </button>
+              <Switch id={id} checked={on} aria-label={s.label} {...invalid} onChange={(next) => set(s.name, next)} />
               <label htmlFor={id}>{s.label}</label>
             </div>
           );
@@ -69,6 +61,7 @@ export function ParamEditor({
             {s.kind === "number" ? (
               <NumberInput
                 id={id}
+                invalid={invalid}
                 spec={s}
                 value={typeof value === "number" ? value : undefined}
                 onChange={(n) => set(s.name, n)}
@@ -76,6 +69,7 @@ export function ParamEditor({
             ) : (
               <Input
                 id={id}
+                {...invalid}
                 value={typeof value === "string" ? value : ""}
                 onChange={(e) => set(s.name, e.target.value)}
                 className="w-28"
@@ -95,11 +89,13 @@ export function ParamEditor({
  */
 function NumberInput({
   id,
+  invalid,
   spec,
   value,
   onChange,
 }: {
   id: string;
+  invalid: { "aria-invalid"?: boolean; "aria-describedby"?: string };
   spec: ParamSpec;
   value: number | undefined;
   onChange: (n: number) => void;
@@ -115,6 +111,7 @@ function NumberInput({
   return (
     <Input
       id={id}
+      {...invalid}
       type="number"
       required
       min={spec.min}
