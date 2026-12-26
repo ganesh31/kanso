@@ -148,7 +148,7 @@ func TestRankKeyIgnoresRule(t *testing.T) {
 		map[string][]string{"TEST": {"AAA", "ZZZ"}})
 	s := rules.System{
 		Name: "no rs", Universe: "TEST", Entry: rules.Entry{All: []rules.Condition{{Type: "n_year_high"}}},
-		Portfolio: rules.Portfolio{MaxPositions: 1},
+		Portfolio: &rules.Portfolio{Capital: rules.DefaultCapital, MaxPositions: 1},
 	}
 	res, err := Run(context.Background(), prov, s, "", "")
 	if err != nil {

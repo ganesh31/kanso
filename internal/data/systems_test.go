@@ -22,9 +22,9 @@ func sampleSystem(name string) rules.System {
 				{Type: "relative_strength", Params: patterns.Params{"rs_months": 6.0, "benchmark": "^NSEI"}},
 			},
 		},
-		Exits:     rules.Exits{StopPct: 8, TrendSMAWeeks: 0},
-		Costs:     rules.Costs{PerSidePct: 0.2, SlippagePct: 0},
-		Portfolio: rules.Portfolio{Capital: 500000, MaxPositions: 5},
+		Exits:     &rules.Exits{StopPct: 8, TrendSMAWeeks: 0},
+		Costs:     &rules.Costs{PerSidePct: 0.2, SlippagePct: 0},
+		Portfolio: &rules.Portfolio{Capital: 500000, MaxPositions: 5},
 	}
 }
 

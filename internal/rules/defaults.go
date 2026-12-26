@@ -40,24 +40,22 @@ func DefaultSystem() System {
 	return s
 }
 
-// ApplyDefaults fills the spec defaults into the zero-valued parts of s.
-// Exits and costs are filled only when the whole block is zero, because a
-// zero field inside them is meaningful (no trend exit, no slippage). The
-// portfolio is filled field by field, and the timeframe defaults to daily.
+// ApplyDefaults fills the spec defaults into the parts of s that were left
+// out: the timeframe (daily), exits, costs and portfolio. A block that is
+// present is kept as it is, because zero is meaningful in it (no trend
+// exit, no costs) or for Validate to reject. The blocks filled are new, so
+// a copy of a System can be defaulted without changing the original.
 func ApplyDefaults(s *System) {
 	if s.Timeframe == "" {
 		s.Timeframe = market.Daily
 	}
-	if s.Exits == (Exits{}) {
-		s.Exits = Exits{StopPct: DefaultStopPct, TrendSMAWeeks: DefaultTrendSMAWeeks}
+	if s.Exits == nil {
+		s.Exits = &Exits{StopPct: DefaultStopPct, TrendSMAWeeks: DefaultTrendSMAWeeks}
 	}
-	if s.Costs == (Costs{}) {
-		s.Costs = Costs{PerSidePct: DefaultPerSidePct, SlippagePct: DefaultSlippagePct}
+	if s.Costs == nil {
+		s.Costs = &Costs{PerSidePct: DefaultPerSidePct, SlippagePct: DefaultSlippagePct}
 	}
-	if s.Portfolio.Capital == 0 {
-		s.Portfolio.Capital = DefaultCapital
-	}
-	if s.Portfolio.MaxPositions == 0 {
-		s.Portfolio.MaxPositions = DefaultMaxPositions
+	if s.Portfolio == nil {
+		s.Portfolio = &Portfolio{Capital: DefaultCapital, MaxPositions: DefaultMaxPositions}
 	}
 }

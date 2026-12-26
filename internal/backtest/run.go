@@ -111,7 +111,7 @@ func Run(ctx context.Context, prov market.Provider, sys rules.System, from, to m
 	if res.Honesty.DataStart == "" && len(cal) > 0 {
 		res.Honesty.DataStart = cal[0] // no requested start and no benchmark bars
 	}
-	sim := Simulate(cands, closes, cal, sys.Portfolio, ex, cm)
+	sim := Simulate(cands, closes, cal, *sys.Portfolio, ex, cm)
 	res.Taken, res.Equity, res.Honesty.SkippedSignals = sim.Taken, sim.Equity, sim.Skipped
 	res.Benchmark = buyAndHold(bench, cal, sys.Portfolio.Capital)
 	res.Portfolio = PortfolioStats{
