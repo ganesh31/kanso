@@ -108,6 +108,11 @@ export function SystemBuilder({
   );
 }
 
+/** What a save of the draft stores, to compare; without the id, which the first save adds. */
+function savedKey(d: Draft): string {
+  return JSON.stringify({ ...toSystem(d), id: undefined });
+}
+
 function Editor({
   initial,
   draftParam,
@@ -146,9 +151,9 @@ function Editor({
   const [shown, setShown] = useState<"backtest" | "scan">();
   const [failure, setFailure] = useState<Failure>();
   const [variations, setVariations] = useState(0);
-  // Separate: editing the name hides "Saved." but must not end a pending save.
   const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  /** The system last saved here (see `savedKey`): "Saved." shows only while the draft still matches it. */
+  const [savedAs, setSavedAs] = useState<string>();
   const [pickedSaved, setPickedSaved] = useState("");
 
   const layout = layoutKey(draft);
@@ -184,7 +189,7 @@ function Editor({
   const save = async () => {
     if (!formRef.current?.reportValidity()) return;
     setSaving(true);
-    setJustSaved(false);
+    setSavedAs(undefined);
     setFailure(undefined);
     try {
       const stored = await saved.save(toSystem(draft));
@@ -193,7 +198,7 @@ function Editor({
         adoptVariations(variationsKey(draft), stored.id);
         dispatch({ type: "setId", id: stored.id });
       }
-      setJustSaved(true);
+      setSavedAs(savedKey(draft));
     } catch (error) {
       setFailure({ error: error as Error, layout, op: "save" });
     } finally {
@@ -222,10 +227,7 @@ function Editor({
               <Input
                 aria-label="System name"
                 value={draft.name}
-                onChange={(e) => {
-                  setJustSaved(false);
-                  dispatch({ type: "setName", name: e.target.value });
-                }}
+                onChange={(e) => dispatch({ type: "setName", name: e.target.value })}
                 className="w-64"
               />
             </label>
@@ -307,7 +309,7 @@ function Editor({
         >
           Save
         </Button>
-        {justSaved ? <span className="text-muted-foreground pb-2 text-sm">Saved.</span> : null}
+        {savedAs === savedKey(draft) ? <span className="text-muted-foreground pb-2 text-sm">Saved.</span> : null}
         <label className="flex flex-col gap-1 text-sm">
           <span>Saved systems</span>
           <select
@@ -332,7 +334,7 @@ function Editor({
           onClick={() => {
             if (!loadable) return;
             dispatch({ type: "load", system: loadable });
-            setJustSaved(false);
+            setSavedAs(undefined);
             setFailure(undefined);
           }}
         >

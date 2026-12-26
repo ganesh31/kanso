@@ -346,6 +346,20 @@ describe("SystemBuilder", () => {
     expect(screen.getByLabelText("System name")).toHaveValue("RS only");
   });
 
+  test("Saved. shows only while the rule is the one saved", async () => {
+    renderBuilder();
+    const block = await screen.findByRole("group", { name: "Exits" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    const stop = within(block).getByLabelText("Stop-loss below entry (%)");
+    fireEvent.change(stop, { target: { value: "12" } });
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    fireEvent.change(stop, { target: { value: "8" } });
+    expect(screen.getByText("Saved.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
   test("Load stays disabled while a save is pending, even after editing the name", async () => {
     saved = [{ ...defaultSystem, id: "rs", name: "RS only", entry: { all: [{ type: "relative_strength" }] } }];
     let release = () => {};
@@ -360,7 +374,8 @@ describe("SystemBuilder", () => {
     fireEvent.change(screen.getByLabelText("System name"), { target: { value: "Mine 2" } });
     expect(screen.getByRole("button", { name: "Load" })).toBeDisabled();
     release();
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load" })).toBeEnabled());
+    // "Mine" was saved, not the "Mine 2" typed since.
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
   });
 });
