@@ -7,7 +7,9 @@
 // -update fetches each symbol from its last stored date minus 10 days and
 // refetches the full history after a split or restatement. A full fetch
 // (a backfill or a refetch) starts at -from or the first stored bar,
-// whichever is earlier, so stored history is never dropped.
+// whichever is earlier, and a response that lacks stored bars is refused,
+// so stored history is never dropped.
+// The exit status is 1 if ^NSEI or more than 5% of symbols failed.
 // -only-if-behind (with -update, for the morning run) exits 0 without
 // fetching unless an instrument is behind ^NSEI or ^NSEI has no bar for
 // the previous weekday.
@@ -107,8 +109,8 @@ func run() error {
 	log.Info(mode+" done", "universe", *universe, "instruments", sum.Instruments, "bars", sum.Bars,
 		"failed", len(sum.Failed), "failed_symbols", sum.Failed, "elapsed", time.Since(start).Round(time.Second).String())
 	fmt.Println(sum.Freshness())
-	if sum.TooManyFailures() {
-		return fmt.Errorf("%d of %d symbols failed (more than 5%%)", len(sum.Failed), sum.Instruments)
+	if err := sum.Err(); err != nil {
+		return err
 	}
 	if !*compact {
 		return nil

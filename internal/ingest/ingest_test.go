@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -175,5 +176,28 @@ func TestBackfillFailsRunAboveFivePercent(t *testing.T) {
 	sum, err = Backfill(context.Background(), openStore(t), src, opts(syms...))
 	if err != nil || !sum.TooManyFailures() {
 		t.Fatalf("2/20 failed: summary %+v, %v; want too many failures", sum, err)
+	}
+}
+
+// Without ^NSEI there is no relative strength and no freshness date, so its
+// failure fails the run however many stocks succeeded.
+func TestBenchmarkFailureFailsTheRun(t *testing.T) {
+	syms := make([]string, 50)
+	src := &fakeSource{bars: map[string][]market.Bar{"^NSEI": twoBars(21000)}, fail: map[string]bool{}}
+	for i := range syms {
+		syms[i] = fmt.Sprintf("S%02d", i)
+		src.bars[syms[i]+".NS"] = twoBars(10)
+	}
+	sum, err := Backfill(context.Background(), openStore(t), src, opts(syms...))
+	if err != nil || sum.Err() != nil {
+		t.Fatalf("nothing failed: %v, %v; want success", err, sum.Err())
+	}
+	src.fail["^NSEI"] = true // 1 of 51 is under 5%
+	sum, err = Backfill(context.Background(), openStore(t), src, opts(syms...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Err() == nil || !strings.Contains(sum.Err().Error(), "^NSEI") {
+		t.Fatalf("Err() = %v, want an error naming ^NSEI", sum.Err())
 	}
 }

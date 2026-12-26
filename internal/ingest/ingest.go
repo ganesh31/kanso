@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 
 	"kanso/internal/data"
@@ -57,6 +58,19 @@ type Summary struct {
 // TooManyFailures reports whether more than 5% of symbols failed.
 func (s Summary) TooManyFailures() bool {
 	return s.Instruments > 0 && float64(len(s.Failed)) > maxFailedFraction*float64(s.Instruments)
+}
+
+// Err is the error a finished run exits with: the benchmark or more than
+// 5% of symbols failed. Without the benchmark there is no relative
+// strength and nothing to date the data by, so it alone fails a run.
+func (s Summary) Err() error {
+	if slices.Contains(s.Failed, market.Benchmark) {
+		return fmt.Errorf("the benchmark %s failed", market.Benchmark)
+	}
+	if s.TooManyFailures() {
+		return fmt.Errorf("%d of %d symbols failed (more than 5%%)", len(s.Failed), s.Instruments)
+	}
+	return nil
 }
 
 // Backfill seeds the universe from opts.Symbols (membership start unknown)
@@ -226,8 +240,9 @@ func fetch(ctx context.Context, src data.Source, in market.Instrument, from, to 
 // fetchFull fetches an instrument's history from the earlier of from and
 // its first stored bar to the later of to and its last stored bar, and
 // atomically replaces its stored bars with it, so nothing is dropped and
-// every bar is on the source's current adjustment basis. It returns the
-// bars written and the start fetched.
+// every bar is on the source's current adjustment basis. A response that
+// lacks stored bars (see checkCovers) is an error and changes nothing. It
+// returns the bars written and the start fetched.
 func fetchFull(ctx context.Context, st *data.Store, src data.Source, in market.Instrument, from, to market.Date) (int, market.Date, error) {
 	earliest, err := st.EarliestBarDate(ctx, in.ID)
 	if err != nil {
@@ -247,10 +262,44 @@ func fetchFull(ctx context.Context, st *data.Store, src data.Source, in market.I
 	if err != nil {
 		return 0, from, err
 	}
+	stored, err := st.Daily(ctx, in.ID, from, to)
+	if err != nil {
+		return 0, from, fmt.Errorf("%w: %w", errStore, err)
+	}
+	if err := checkCovers(stored, bars); err != nil {
+		return 0, from, err
+	}
 	if err := st.ReplaceDaily(ctx, in.ID, bars, splits); err != nil {
 		return 0, from, fmt.Errorf("%w: %w", errStore, err)
 	}
 	return len(bars), from, nil
+}
+
+// A full fetch may lack this many stored bars, or this share of them if
+// that is more: Yahoo drops the odd row.
+const (
+	maxMissingBars     = 5
+	maxMissingFraction = 0.005
+)
+
+// checkCovers rejects a full fetch that lacks more than a few of the
+// stored dates: Yahoo sometimes answers 200 with part of the history, and
+// replacing the stored bars with that would lose the rest.
+func checkCovers(stored, fetched []market.Bar) error {
+	have := make(map[market.Date]bool, len(fetched))
+	for _, b := range fetched {
+		have[b.Date] = true
+	}
+	missing := 0
+	for _, b := range stored {
+		if !have[b.Date] {
+			missing++
+		}
+	}
+	if missing > maxMissingBars && float64(missing) > maxMissingFraction*float64(len(stored)) {
+		return fmt.Errorf("incomplete history: %d of %d stored bars missing from the response; kept the stored history", missing, len(stored))
+	}
+	return nil
 }
 
 // YahooTicker is the Yahoo symbol of an NSE instrument: indices ("^NSEI")

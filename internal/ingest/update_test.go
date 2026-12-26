@@ -298,3 +298,54 @@ func TestUpdateRefetchesFullHistoryOnSplit(t *testing.T) {
 		t.Fatalf("TCS log = %+v", e)
 	}
 }
+
+// A 200 with only part of the history must not replace the full one.
+func TestRefetchMissingStoredBarsKeepsHistory(t *testing.T) {
+	full := weekdays("2016-01-01", 2000, 200)
+	gappy := func(bars []market.Bar) []market.Bar {
+		return append(append([]market.Bar{}, bars[:800]...), bars[1000:]...)
+	}
+	for name, partial := range map[string][]market.Bar{
+		"only the last year": weekdays("2016-01-01", 2000, 100)[1750:],
+		"a gap":              gappy(weekdays("2016-01-01", 2000, 100)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := &fakeSource{bars: map[string][]market.Bar{"TCS.NS": full, "^NSEI": weekdays("2016-01-01", 2000, 21000)}}
+			st := backfilled(t, src, "2023-08-31")
+			src.bars["TCS.NS"] = partial // halved, so an update refetches
+
+			for mode, ingest := range map[string]func(context.Context, *data.Store, data.Source, Options) (Summary, error){
+				"backfill": Backfill, "update": Update,
+			} {
+				sum, err := ingest(context.Background(), st, src, optsTo("2023-08-31", "TCS"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !cmp.Equal([]string{"TCS"}, sum.Failed) {
+					t.Errorf("%s: failed = %v, want TCS", mode, sum.Failed)
+				}
+				if diff := cmp.Diff(full, storedBars(t, st, "TCS")); diff != "" {
+					t.Fatalf("%s: stored history changed (-want +got):\n%s", mode, diff)
+				}
+				if log := lastLog(t, st, "TCS"); log.Status != StatusError || !strings.Contains(log.Message, "stored bars") {
+					t.Errorf("%s: log = %+v, want an error about the stored bars", mode, log)
+				}
+			}
+		})
+	}
+}
+
+// Yahoo drops the odd row; that alone must not block a refetch.
+func TestRefetchToleratesAFewMissingBars(t *testing.T) {
+	src := &fakeSource{bars: map[string][]market.Bar{"TCS.NS": weekdays("2016-01-01", 2000, 200), "^NSEI": weekdays("2016-01-01", 2000, 21000)}}
+	st := backfilled(t, src, "2023-08-31")
+	halved := weekdays("2016-01-01", 2000, 100)
+	src.bars["TCS.NS"] = append(append([]market.Bar{}, halved[:500]...), halved[503:]...)
+	sum, err := Update(context.Background(), st, src, optsTo("2023-08-31", "TCS"))
+	if err != nil || len(sum.Failed) != 0 {
+		t.Fatalf("failed = %v, err = %v; want a clean refetch", sum.Failed, err)
+	}
+	if diff := cmp.Diff(src.bars["TCS.NS"], storedBars(t, st, "TCS")); diff != "" {
+		t.Fatalf("(-want +got):\n%s", diff)
+	}
+}
