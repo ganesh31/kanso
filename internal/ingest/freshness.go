@@ -90,11 +90,20 @@ func finalOnly(src data.Source, now time.Time) data.Source {
 	return finalSource{Source: src, last: lastFinalDate(now)}
 }
 
+// errNotFinal means the source has bars, but none is final yet.
+var errNotFinal = errors.New("no final bar yet")
+
 // Daily implements data.Source.
 func (f finalSource) Daily(ctx context.Context, symbol string, from, to market.Date) ([]market.Bar, []data.Split, error) {
 	bars, splits, err := f.Source.Daily(ctx, symbol, from, to)
+	if err != nil || len(bars) == 0 {
+		return bars, splits, err
+	}
 	bars = slices.DeleteFunc(bars, func(b market.Bar) bool { return b.Date > f.last })
-	return bars, splits, err
+	if len(bars) == 0 {
+		return nil, nil, errNotFinal
+	}
+	return bars, splits, nil
 }
 
 // Behind returns the benchmark's latest stored date and the members of the

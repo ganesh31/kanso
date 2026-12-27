@@ -426,3 +426,66 @@ func TestTodaysBarIsStoredOnlyOnceFinal(t *testing.T) {
 		}
 	}
 }
+
+// A stock listed today has only a part-day bar before 16:00: it waits for
+// its first final bar, and hasn't failed.
+func TestStockListedTodayWaitsForItsFirstFinalBar(t *testing.T) {
+	for mode, ingest := range map[string]func(context.Context, *data.Store, data.Source, Options) (Summary, error){
+		"backfill": Backfill, "update": Update,
+	} {
+		t.Run(mode, func(t *testing.T) {
+			src := &fakeSource{bars: map[string][]market.Bar{
+				"^NSEI": weekdays("2026-11-02", 13, 24000), "NEW.NS": weekdays("2026-11-18", 1, 500),
+			}}
+			st := openStore(t)
+			o := optsTo("2026-11-18", "NEW")
+			o.Now = at(t, "2026-11-18 11:00")
+			sum, err := ingest(context.Background(), st, src, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sum.Failed) != 0 || !cmp.Equal([]string{"NEW"}, sum.Behind) {
+				t.Errorf("failed %v, behind %v; want none failed and NEW behind", sum.Failed, sum.Behind)
+			}
+			if got := storedBars(t, st, "NEW"); len(got) != 0 {
+				t.Errorf("stored %v, want nothing", got)
+			}
+			if e := lastLog(t, st, "NEW"); e.Status != StatusOK || !strings.Contains(e.Message, "no final bar yet") {
+				t.Errorf("log = %+v", e)
+			}
+		})
+	}
+}
+
+// Only today's bar is still a failure where more was expected: for the
+// benchmark, which dates the data, and for a stock with stored history.
+func TestOnlyTodaysBarFailsWhereHistoryIsExpected(t *testing.T) {
+	today := weekdays("2026-11-18", 1, 100)
+	full := weekdays("2026-11-02", 13, 100)
+	for _, tc := range []struct {
+		name       string
+		nsei, tcs  []market.Bar
+		wantFailed []string
+	}{
+		{"benchmark", today, full, []string{"^NSEI"}},
+		{"stock with history", full, today, []string{"TCS"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := &fakeSource{bars: map[string][]market.Bar{"^NSEI": full, "TCS.NS": full}}
+			st := openStore(t)
+			if tc.name == "stock with history" {
+				st = backfilled(t, src, "2026-11-13")
+			}
+			src.bars["^NSEI"], src.bars["TCS.NS"] = tc.nsei, tc.tcs
+			o := optsTo("2026-11-18", "TCS")
+			o.Now = at(t, "2026-11-18 11:00")
+			sum, err := Backfill(context.Background(), st, src, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cmp.Equal(tc.wantFailed, sum.Failed) {
+				t.Errorf("failed %v, want %v", sum.Failed, tc.wantFailed)
+			}
+		})
+	}
+}
