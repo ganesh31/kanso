@@ -349,3 +349,80 @@ func TestRefetchToleratesAFewMissingBars(t *testing.T) {
 		t.Fatalf("(-want +got):\n%s", diff)
 	}
 }
+
+// at is a moment on a date in IST, e.g. at(t, "2026-11-18 11:00").
+func at(t *testing.T, s string) time.Time {
+	t.Helper()
+	v, err := time.ParseInLocation("2006-01-02 15:04", s, time.FixedZone("IST", 19800))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// An ingest at 11:00 on a Wednesday whose evening run is missed must not
+// leave Wednesday's part-day bar standing as final on Thursday morning.
+func TestMorningRunReplacesABarSeenDuringMarketHours(t *testing.T) {
+	ctx := context.Background()
+	partial := func(c float64) []market.Bar {
+		bars := weekdays("2026-11-02", 13, c) // through Wednesday 2026-11-18
+		bars[12].Volume = 100
+		return bars
+	}
+	src := &fakeSource{bars: map[string][]market.Bar{"^NSEI": partial(24000), "TCS.NS": partial(4000)}}
+	st := openStore(t)
+	o := optsTo("2026-11-18", "TCS")
+	o.Now = at(t, "2026-11-18 11:00")
+	if _, err := Backfill(ctx, st, src, o); err != nil {
+		t.Fatal(err)
+	}
+
+	need, reason, err := NeedsUpdate(ctx, st, "NIFTY50", "2026-11-19")
+	if err != nil || !need || !strings.Contains(reason, "2026-11-18") {
+		t.Fatalf("Thursday morning: NeedsUpdate = %v (%s), %v; want run for Wednesday", need, reason, err)
+	}
+
+	src.bars["^NSEI"], src.bars["TCS.NS"] = weekdays("2026-11-02", 13, 24000), weekdays("2026-11-02", 13, 4000)
+	o.To, o.Now = "2026-11-19", at(t, "2026-11-19 08:00")
+	if _, err := Update(ctx, st, src, o); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(weekdays("2026-11-02", 13, 4000), storedBars(t, st, "TCS")); diff != "" {
+		t.Fatalf("TCS bars (-want +got):\n%s", diff)
+	}
+}
+
+func TestTodaysBarIsStoredOnlyOnceFinal(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want market.Date
+	}{
+		{"before the open", at(t, "2026-11-18 08:00"), "2026-11-17"},
+		{"before the quotes settle", at(t, "2026-11-18 15:59"), "2026-11-17"},
+		{"after the quotes settle", at(t, "2026-11-18 16:00"), "2026-11-18"},
+		{"market hours on a UTC clock", at(t, "2026-11-18 11:00").UTC(), "2026-11-17"},
+		{"past midnight IST, still the 18th in UTC", at(t, "2026-11-19 00:30").UTC(), "2026-11-18"},
+	} {
+		for mode, ingest := range map[string]func(context.Context, *data.Store, data.Source, Options) (Summary, error){
+			"backfill": Backfill, "update": Update,
+		} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				src := &fakeSource{bars: map[string][]market.Bar{
+					"^NSEI": weekdays("2026-11-02", 13, 24000), "TCS.NS": weekdays("2026-11-02", 13, 4000),
+				}}
+				st := backfilled(t, src, "2026-11-13")
+				o := optsTo("2026-11-18", "TCS")
+				o.Now = tc.now
+				sum, err := ingest(context.Background(), st, src, o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bars := storedBars(t, st, "TCS")
+				if got := bars[len(bars)-1].Date; got != tc.want || sum.AsOf != tc.want {
+					t.Fatalf("last TCS bar %s, as of %s; want %s", got, sum.AsOf, tc.want)
+				}
+			})
+		}
+	}
+}

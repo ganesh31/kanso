@@ -9,6 +9,7 @@
 // (a backfill or a refetch) starts at -from or the first stored bar,
 // whichever is earlier, and a response that lacks stored bars is refused,
 // so stored history is never dropped.
+// Today's bar is stored only from 16:00 IST, once the session is final.
 // The exit status is 1 if ^NSEI or more than 5% of symbols failed.
 // -only-if-behind (with -update, for the morning run) exits 0 without
 // fetching unless an instrument is behind ^NSEI or ^NSEI has no bar for
@@ -56,7 +57,8 @@ func run() error {
 	if *onlyIfBehind && !*update {
 		return errors.New("-only-if-behind needs -update")
 	}
-	today := market.Date(time.Now().In(time.FixedZone("IST", 19800)).Format(market.DateLayout))
+	start := time.Now()
+	today := market.Date(start.In(time.FixedZone("IST", 19800)).Format(market.DateLayout))
 	if *to == "" {
 		*to = string(today)
 	}
@@ -96,8 +98,7 @@ func run() error {
 		log.Info("data is behind; updating", "reason", reason)
 	}
 
-	start := time.Now()
-	opts := ingest.Options{Universe: *universe, Symbols: symbols, From: market.Date(*from), To: market.Date(*to), Log: log}
+	opts := ingest.Options{Universe: *universe, Symbols: symbols, From: market.Date(*from), To: market.Date(*to), Now: start, Log: log}
 	runIngest, mode := ingest.Backfill, "backfill"
 	if *update {
 		runIngest, mode = ingest.Update, "update"

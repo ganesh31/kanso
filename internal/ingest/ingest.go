@@ -11,6 +11,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"kanso/internal/data"
 	"kanso/internal/market"
@@ -35,6 +36,9 @@ type Options struct {
 	// From and To bound the dates fetched, inclusive. An update fetches a
 	// recent window ending at To; From is where a full history starts.
 	From, To market.Date
+	// Now is when the run starts; zero means the current time. A session
+	// not final by then is left out (see lastFinalDate).
+	Now time.Time
 	// Log receives one line per symbol; nil discards.
 	Log *slog.Logger
 }
@@ -82,6 +86,7 @@ func (s Summary) Err() error {
 // returns no bars writes nothing and is listed in Summary.Failed. The
 // error is only for store failures that stop the run.
 func Backfill(ctx context.Context, st *data.Store, src data.Source, opts Options) (Summary, error) {
+	src = finalOnly(src, opts.Now)
 	return run(ctx, st, opts, func(in market.Instrument) (int, string, error) {
 		n, from, err := fetchFull(ctx, st, src, in, opts.From, opts.To)
 		return n, fmt.Sprintf("%d bars %s..%s", n, from, opts.To), err
@@ -93,6 +98,7 @@ func Backfill(ctx context.Context, st *data.Store, src data.Source, opts Options
 // upserts that window. A symbol with no stored bars gets its full history
 // from opts.From. Seeding, logging and failures are as in Backfill.
 func Update(ctx context.Context, st *data.Store, src data.Source, opts Options) (Summary, error) {
+	src = finalOnly(src, opts.Now)
 	return run(ctx, st, opts, func(in market.Instrument) (int, string, error) {
 		latest, err := st.LatestBarDate(ctx, in.ID)
 		if err != nil {
