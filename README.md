@@ -156,7 +156,7 @@ The CI deploy (Workload Identity Federation, Artifact Registry) is deferred unti
 
 ## Nightly ingest
 
-Ingest is its own process, so it can write while the server reads (SQLite WAL). For personal use it runs from launchd on weekdays at 18:30 IST, after the NSE close, and again at 08:00 IST the next morning only if some instruments are still behind the benchmark, because Yahoo can lag a day. Each run records every instrument's latest bar date and prints "data as of <date>; N instruments behind". After a split or bonus, Yahoo rescales the whole history, so the update re-fetches that symbol in full.
+Ingest is its own process, so it can write while the server reads (SQLite WAL). For personal use it runs from launchd on weekdays at 18:30 IST, after the NSE close, and again at 08:00 IST the next morning only if some instruments are still behind the benchmark, because Yahoo can lag a day. A run before 16:00 IST leaves out that day's bar, because the session isn't final yet. Each run records every instrument's latest bar date and prints "data as of <date>; N instruments behind". After a split or bonus, Yahoo rescales the whole history, so the update re-fetches that symbol in full.
 
 ```sh
 # Fetch each symbol from its last stored date minus 10 days. A split in that window,

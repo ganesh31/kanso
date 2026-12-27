@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,6 +56,54 @@ func previousWeekday(d market.Date) market.Date {
 		t = t.AddDate(0, 0, -1)
 	}
 	return market.Date(t.Format(market.DateLayout))
+}
+
+// ist is the exchange's zone.
+var ist = time.FixedZone("IST", 19800)
+
+// finalHour is the hour (IST) from which a day's bar counts as final: the
+// NSE closes at 15:30, and Yahoo's quotes run some minutes late.
+const finalHour = 16
+
+// lastFinalDate is the latest calendar date whose bar is final at now.
+func lastFinalDate(now time.Time) market.Date {
+	t := now.In(ist)
+	if t.Hour() < finalHour {
+		t = t.AddDate(0, 0, -1)
+	}
+	return market.Date(t.Format(market.DateLayout))
+}
+
+// finalSource leaves out bars later than last.
+type finalSource struct {
+	data.Source
+	last market.Date
+}
+
+// finalOnly is src without the bars that aren't final at now (zero means
+// the current time). During market hours Yahoo serves the open session's
+// part-day bar, and once stored nothing tells it from a finished one.
+func finalOnly(src data.Source, now time.Time) data.Source {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return finalSource{Source: src, last: lastFinalDate(now)}
+}
+
+// errNotFinal means the source has bars, but none is final yet.
+var errNotFinal = errors.New("no final bar yet")
+
+// Daily implements data.Source.
+func (f finalSource) Daily(ctx context.Context, symbol string, from, to market.Date) ([]market.Bar, []data.Split, error) {
+	bars, splits, err := f.Source.Daily(ctx, symbol, from, to)
+	if err != nil || len(bars) == 0 {
+		return bars, splits, err
+	}
+	bars = slices.DeleteFunc(bars, func(b market.Bar) bool { return b.Date > f.last })
+	if len(bars) == 0 {
+		return nil, nil, errNotFinal
+	}
+	return bars, splits, nil
 }
 
 // Behind returns the benchmark's latest stored date and the members of the
