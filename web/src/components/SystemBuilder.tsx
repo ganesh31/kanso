@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ApiError,
   type BacktestResult,
+  getScanQueryKey,
   type ScanRequestMode,
   type System,
   type Timeframe,
@@ -141,6 +143,7 @@ function Editor({
     return () => clearTimeout(t);
   }, [draft, initial, draftParam]);
 
+  const queryClient = useQueryClient();
   const run = useBacktest();
   const [scanned, setScanned] = useState<{ system: System; layout: string }>();
   const [mode, setMode] = useState<ScanRequestMode>("fresh");
@@ -184,7 +187,14 @@ function Editor({
   const startScan = () => {
     setShown("scan");
     setFailure(undefined);
-    setScanned({ system: toSystem(draft), layout });
+    const system = toSystem(draft);
+    // An unchanged rule has the same query key, which alone never refetches a failed scan.
+    void queryClient.resetQueries({
+      queryKey: getScanQueryKey({ system, mode }),
+      exact: true,
+      predicate: (q) => q.state.status === "error",
+    });
+    setScanned({ system, layout });
   };
   const save = async () => {
     if (!formRef.current?.reportValidity()) return;

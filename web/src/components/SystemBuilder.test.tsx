@@ -330,6 +330,22 @@ describe("SystemBuilder", () => {
     expect(lastBody("POST /api/scan")).toEqual({ system: defaultSystem, mode: "fresh" });
   });
 
+  test("Scan after a failed scan sends a new request for the same rule", async () => {
+    let scans = 0;
+    calls.mockImplementation((key) =>
+      key === "POST /api/scan" && ++scans === 1 ? json(429, { title: "Too many requests" }) : undefined,
+    );
+    renderBuilder();
+    const scan = await screen.findByRole("button", { name: "Scan" });
+    fireEvent.click(scan);
+    expect(await screen.findByText(/Too many requests/)).toBeInTheDocument();
+
+    fireEvent.click(scan);
+    expect(await screen.findByText(/as of 2024-09-10/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Too many requests/)).not.toBeInTheDocument();
+    expect(scans).toBe(2);
+  });
+
   test("save stores the draft as a system and load opens a saved one", async () => {
     saved = [{ ...defaultSystem, id: "rs", name: "RS only", entry: { all: [{ type: "relative_strength" }] } }];
     renderBuilder();
