@@ -68,6 +68,9 @@ const empty: ScanResult = { as_of: "2024-09-10", matches: [], stale: [], skipped
 /** The fake server records quickscan bodies and answers with what this returns. */
 const quickscan = vi.fn<(body: unknown) => ScanResult>();
 
+/** When set, /api/quickscan answers this many more requests with a 429. */
+let scanFailures = 0;
+
 /** Holds the search params in state, as the router would. */
 /** The fake server records created systems' bodies. */
 const createSystem = vi.fn<(body: unknown) => void>();
@@ -115,6 +118,7 @@ function renderQuickScan(
 describe("QuickScan", () => {
   beforeEach(() => {
     quickscan.mockReset();
+    scanFailures = 0;
     createSystem.mockReset();
     quickscan.mockReturnValue(empty);
     configureApi({
@@ -147,7 +151,12 @@ describe("QuickScan", () => {
               errors: [{ location: "body.pattern", message: 'unknown pattern "nope"' }],
             });
           }
-          return json(200, quickscan(body));
+          const result = quickscan(body);
+          if (scanFailures > 0) {
+            scanFailures--;
+            return json(429, { title: "Too many requests" });
+          }
+          return json(200, result);
         }
         return json(404, { title: "Not Found" });
       },
@@ -185,6 +194,20 @@ describe("QuickScan", () => {
     fireEvent.submit(years.closest("form")!);
     await waitFor(() => expect(quickscan).toHaveBeenCalled());
     expect(quickscan).toHaveBeenLastCalledWith(expect.objectContaining({ params: { years: 5, all_time: false } }));
+  });
+
+  test("Scan after a failed scan sends a new request for the same form", async () => {
+    scanFailures = 1;
+    renderQuickScan();
+    await screen.findByRole("option", { name: "NIFTY50" });
+    const scan = screen.getByRole("button", { name: "Scan" });
+    fireEvent.click(scan);
+    expect(await screen.findByText(/Too many requests/)).toBeInTheDocument();
+
+    fireEvent.click(scan);
+    expect(await screen.findByText("as of 2024-09-10")).toBeInTheDocument();
+    expect(screen.queryByText(/Too many requests/)).not.toBeInTheDocument();
+    expect(quickscan).toHaveBeenCalledTimes(2);
   });
 
   test("a failed pattern list is shown with a retry", async () => {

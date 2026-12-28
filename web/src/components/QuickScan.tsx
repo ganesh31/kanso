@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   type Condition,
+  getQuickScanQueryKey,
   type Meta,
   type QuickscanRequest,
   type System,
@@ -143,8 +145,24 @@ export function QuickScan({
   const scan = useQuickScan(request ?? { pattern: "", universe: "" }, { query: { enabled: request !== undefined } });
   const mode = search.mode ?? "fresh";
 
-  const submit = () =>
-    onSearchChange({ ...search, tab: "quick", pattern, params, universe, tf: tf === "daily" ? undefined : tf });
+  const queryClient = useQueryClient();
+  const submit = () => {
+    const next: ScannerSearch = {
+      ...search,
+      tab: "quick",
+      pattern,
+      params,
+      universe,
+      tf: tf === "daily" ? undefined : tf,
+    };
+    // An unchanged form has the same query key, which alone never refetches a failed scan.
+    void queryClient.resetQueries({
+      queryKey: getQuickScanQueryKey(requestOf(next)),
+      exact: true,
+      predicate: (q) => q.state.status === "error",
+    });
+    onSearchChange(next);
+  };
   const metaError = patternsQ.error ?? universesQ.error;
 
   return (
